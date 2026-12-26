@@ -149,6 +149,43 @@ def test_serialize_citations_distinguishes_all_checked_buckets() -> None:
     }
 
 
+def test_receipt_filters_prose_without_rewriting_or_merging_locators() -> None:
+    prose = "The fictional booking moved to Elm."
+    turn = "東京 予約/Été#A#01"
+    assert serialize_citations(
+        Citations(
+            cited=(turn, prose, "note", turn, "unknown#404"),
+            read=(prose, "note", turn, turn),
+            unseen=(prose, turn),
+        )
+    ) == {
+        "cited": [turn, "note", turn, "unknown#404"],
+        "read": ["note", turn],
+        "noted": [],
+        "unread": [],
+        "unseen": [turn, "unknown#404"],
+    }
+
+
+def test_receipt_rejects_malformed_or_disguised_locators() -> None:
+    class Disguised(str):
+        def __str__(self) -> str:
+            return "private prose"
+
+    invalid = [
+        Disguised("booking#1"),
+        "#1",
+        "   #1",
+        "booking#",
+        "booking#1 private prose",
+        "private\nbooking#1",
+        "private\u202ebooking#1",
+        "booking#²",
+        "x" * 512 + "#1",
+    ]
+    assert serialize_citations({"cited": invalid, "unseen": invalid}) is None
+
+
 def test_serialize_citations_strips_transcript_fields_and_non_strings() -> None:
     payload = {
         "cited": ["c1#14", {"text": "SECRET TRANSCRIPT"}, 42, None],

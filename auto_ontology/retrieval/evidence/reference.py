@@ -108,11 +108,29 @@ class Citations:
     noted: tuple[str, ...] = ()
 
 
-def _str_list(raw: Any) -> list[str]:
-    """Return string entries from a list/tuple, ignoring bare strings and non-strings."""
+# Keep in sync with the standalone MCP chat parser. Unknown sources are
+# allowed, so this bounds each opaque locator, not what its source ID means.
+_MAX_CITATION_CHARS = 512
+
+
+def _is_locator(item: object) -> bool:
+    if (
+        type(item) is not str
+        or len(item) > _MAX_CITATION_CHARS
+        or not item.isprintable()
+    ):
+        return False
+    if item.lower() == "note":
+        return True
+    # Like _cited_reference, split at the last #; IDs may contain spaces and #.
+    source, _, turn = item.rpartition("#")
+    return bool(source.strip()) and turn.isdecimal()
+
+
+def _locators(raw: Any) -> list[str]:
     if not isinstance(raw, (list, tuple)):
         return []
-    return [str(item) for item in raw if isinstance(item, str)]
+    return [item for item in raw if _is_locator(item)]
 
 
 def serialize_citations(
@@ -120,10 +138,9 @@ def serialize_citations(
 ) -> dict[str, list[str]] | None:
     """Convert checked citations into a sanitized JSON-ready receipt, or ``None``.
 
-    Allow-lists only the five reference buckets (``cited``, ``read``, ``noted``,
-    ``unread``, ``unseen``) so transcript contents or arbitrary extra fields
-    can never leak through. Fails closed toward lower-trust buckets
-    (``unseen`` > ``unread`` > ``noted`` > ``read``) and places any
+    Keep only conversation locators in the five reference buckets (``cited``,
+    ``read``, ``noted``, ``unread``, ``unseen``). Fail closed toward lower-trust
+    buckets (``unseen`` > ``unread`` > ``noted`` > ``read``) and place any
     unclassified entry from ``cited`` into ``unseen``, so a model-supplied or
     unseen locator is never promoted to evidence.
     """
@@ -142,7 +159,7 @@ def serialize_citations(
     else:
         return None
 
-    cited = _str_list(mapping.get("cited"))
+    cited = _locators(mapping.get("cited"))
     if not cited:
         return None
 
@@ -150,7 +167,7 @@ def serialize_citations(
 
     def _take(key: str) -> list[str]:
         kept: list[str] = []
-        for item in _str_list(mapping.get(key)):
+        for item in _locators(mapping.get(key)):
             if remaining[item] > 0:
                 kept.append(item)
                 remaining[item] -= 1

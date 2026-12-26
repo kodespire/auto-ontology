@@ -56,7 +56,7 @@ class CheckedCitations(BaseModel):
     cited: list[str] = Field(
         default_factory=list,
         description=(
-            "All conversation references submitted by the answering agent, in order."
+            "Conversation locators submitted by the answering agent, in order."
         ),
     )
     read: list[str] = Field(
@@ -113,27 +113,46 @@ class DataAnswer(BaseModel):
         description=(
             "Checked conversation citations submitted with the answer, "
             "distinguishing read, note-derived, previewed (unread), and unseen "
-            "references. None when the answer cited no conversations."
+            "references. None when no conversation locators remain."
         ),
     )
 
 
-def _str_list(raw: Any) -> list[str]:
+# Keep in sync with retrieval/evidence/reference.py. Unknown sources are
+# allowed, so this bounds each opaque locator, not what its source ID means.
+_MAX_CITATION_CHARS = 512
+
+
+def _is_locator(item: object) -> bool:
+    if (
+        type(item) is not str
+        or len(item) > _MAX_CITATION_CHARS
+        or not item.isprintable()
+    ):
+        return False
+    if item.lower() == "note":
+        return True
+    # Like _cited_reference, split at the last #; IDs may contain spaces and #.
+    source, _, turn = item.rpartition("#")
+    return bool(source.strip()) and turn.isdecimal()
+
+
+def _locators(raw: Any) -> list[str]:
     if not isinstance(raw, (list, tuple)):
         return []
-    return [str(item) for item in raw if isinstance(item, str)]
+    return [item for item in raw if _is_locator(item)]
 
 
 def _parse_citations(raw: Any) -> CheckedCitations | None:
     """Normalise checked conversation citations from a ``result`` answer payload.
 
-    Allow-lists only the five citation reference buckets (never transcript text
-    or arbitrary extra fields) and fails closed toward lower-trust buckets so
+    Keep only conversation locators in the five citation reference buckets
+    and fail closed toward lower-trust buckets so
     unseen or unclassified locators are never promoted to evidence.
     """
     if not isinstance(raw, Mapping):
         return None
-    cited = _str_list(raw.get("cited"))
+    cited = _locators(raw.get("cited"))
     if not cited:
         return None
 
@@ -141,7 +160,7 @@ def _parse_citations(raw: Any) -> CheckedCitations | None:
 
     def _take(key: str) -> list[str]:
         kept: list[str] = []
-        for item in _str_list(raw.get(key)):
+        for item in _locators(raw.get(key)):
             if remaining[item] > 0:
                 kept.append(item)
                 remaining[item] -= 1

@@ -438,6 +438,45 @@ def test_sanitizes_citations_without_transcript_text_or_promoting_unseen() -> No
     assert "SECRET" not in json.dumps(result.structured_content)
 
 
+def test_receipt_filters_prose_even_in_unseen_without_rewriting_locators() -> None:
+    prose = "The fictional booking moved to Elm."
+    turn = "東京 予約/Été#A#01"
+    citations = {
+        "cited": ["booking#1", prose, turn, "note", turn, "unknown#404"],
+        "read": ["booking#1", prose, "note", turn, turn],
+        "unseen": [prose, turn],
+    }
+    answer = {**_ANSWER, "citations": citations}
+    mcp = _server(_stream(_sse({"type": "result", "answer": answer})))
+    result = _call(mcp, {"question": "q"})
+    assert result.structured_content["citations"] == {
+        "cited": ["booking#1", turn, "note", turn, "unknown#404"],
+        "read": ["booking#1", "note", turn],
+        "noted": [],
+        "unread": [],
+        "unseen": [turn, "unknown#404"],
+    }
+
+
+def test_receipt_rejects_malformed_or_disguised_locators() -> None:
+    class Disguised(str):
+        def __str__(self) -> str:
+            return "private prose"
+
+    invalid = [
+        Disguised("booking#1"),
+        "#1",
+        "   #1",
+        "booking#",
+        "booking#1 private prose",
+        "private\nbooking#1",
+        "private\u202ebooking#1",
+        "booking#²",
+        "x" * 512 + "#1",
+    ]
+    assert chat._parse_citations({"cited": invalid, "unseen": invalid}) is None
+
+
 def test_unclassified_cited_locator_lands_in_unseen_not_evidence() -> None:
     answer = {
         "response": "Unbacked claim.",

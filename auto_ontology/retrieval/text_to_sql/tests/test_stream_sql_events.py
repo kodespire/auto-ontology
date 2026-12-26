@@ -383,7 +383,10 @@ def test_stream_result_delivers_checked_citations_without_transcript_text(
 
     def episode(_llm: object, ctx: ToolContext, **_k: object) -> EpisodeResult:
         conv_module.conversation(ctx, "rate limit")
-        ctx.citations = conv_module.citations(ctx, ["c1#1", "c1#33", "c1#4", "c1#99"])
+        ctx.citations = conv_module.citations(
+            ctx,
+            ["c1#1", "c1#33", "c1#4", "c1#99", "The fictional booking moved to Elm."],
+        )
         assert isinstance(ctx.citations, Citations)
         return EpisodeResult(
             Submission("", "The cap is 4,800.", "", None), "submitted", 2, []
