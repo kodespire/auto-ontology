@@ -167,6 +167,15 @@ def test_receipt_filters_prose_without_rewriting_or_merging_locators() -> None:
     }
 
 
+def test_checked_locator_whitespace_matches_the_episode() -> None:
+    cited = ["  note ", "  booking#1  ", "  unknown#7 ", " unverified prose "]
+    raw = {"cited": cited, "read": cited[:2], "unseen": cited[2:]}
+    receipt = serialize_citations(raw)
+    assert receipt is not None
+    assert receipt["read"] == ["note", "booking#1"]
+    assert receipt["unseen"] == ["unknown#7"]
+
+
 def test_receipt_rejects_malformed_or_disguised_locators() -> None:
     class Disguised(str):
         def __str__(self) -> str:

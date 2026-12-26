@@ -130,7 +130,10 @@ def _is_locator(item: object) -> bool:
 def _locators(raw: Any) -> list[str]:
     if not isinstance(raw, (list, tuple)):
         return []
-    return [item for item in raw if _is_locator(item)]
+    # The episode resolves a stripped locator. Normalize every bucket alike.
+    return [
+        item.strip() for item in raw if type(item) is str and _is_locator(item.strip())
+    ]
 
 
 def serialize_citations(
